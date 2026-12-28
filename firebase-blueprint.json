@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A catalog item listed for sale on Salaty.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "category": {
+          "type": "string",
+          "enum": ["electronics", "coffee", "watches", "leather", "lighting", "home"]
+        },
+        "price": { "type": "number" },
+        "compareAtPrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "specs": { "type": "array" },
+        "variants": { "type": "array" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "featured": { "type": "boolean" },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sku": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "brand",
+        "category",
+        "price",
+        "stock",
+        "imageUrl",
+        "description",
+        "specs",
+        "variants",
+        "rating",
+        "reviewCount",
+        "featured",
+        "sellerUid",
+        "sellerName",
+        "sku",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A customer purchase order with shipping and payment summary.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9\\-]+$" },
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerEmail": { "type": "string", "maxLength": 180 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "promoCode": { "type": "string", "maxLength": 32 },
+        "shippingFee": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["card", "cod"] },
+        "cardLast4": { "type": "string", "maxLength": 4 },
+        "shipping": { "type": "object" },
+        "status": { "type": "string", "enum": ["pending", "processing", "shipped", "completed", "cancelled"] },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderNumber",
+        "buyerUid",
+        "buyerEmail",
+        "items",
+        "subtotal",
+        "discount",
+        "promoCode",
+        "shippingFee",
+        "total",
+        "paymentMethod",
+        "shipping",
+        "status",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoreNote": {
+      "title": "StoreNote",
+      "description": "A private shopping list or store reminder synced per user.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 2000 },
+        "checklist": { "type": "array" },
+        "category": { "type": "string", "enum": ["shopping", "orders", "suppliers", "general"] },
+        "pinned": { "type": "boolean" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid",
+        "title",
+        "body",
+        "checklist",
+        "category",
+        "pinned",
+        "updatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "Product" },
+      "description": "Publicly readable product catalog managed by sellers and admins."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "Order" },
+      "description": "Private customer orders containing shipping PII, visible only to the buyer and admins."
+    },
+    "/notes/{noteId}": {
+      "schema": { "$ref": "StoreNote" },
+      "description": "Private store and shopping notes visible only to their owner."
+    }
+  }
+}

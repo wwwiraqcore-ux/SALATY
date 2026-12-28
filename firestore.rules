@@ -1,0 +1,251 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'www.iraqcore@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCategory(category) {
+      return category in ['electronics', 'coffee', 'watches', 'leather', 'lighting', 'home'];
+    }
+
+    function isValidOrderStatus(status) {
+      return status in ['pending', 'processing', 'shipped', 'completed', 'cancelled'];
+    }
+
+    function isValidNoteCategory(category) {
+      return category in ['shopping', 'orders', 'suppliers', 'general'];
+    }
+
+    function isValidImageUrl(url) {
+      return url is string && url.size() <= 500 && (
+        url == '' ||
+        url.matches('^/src/assets/images/.*') ||
+        url.matches('^https://.*')
+      );
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'title', 'brand', 'category', 'price', 'stock', 'imageUrl',
+          'description', 'specs', 'variants', 'rating', 'reviewCount',
+          'featured', 'sellerUid', 'sellerName', 'sku', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'brand', 'category', 'price', 'compareAtPrice', 'stock', 'imageUrl',
+          'description', 'specs', 'variants', 'rating', 'reviewCount',
+          'featured', 'sellerUid', 'sellerName', 'sku', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 60
+        && data.category is string && isValidCategory(data.category)
+        && data.price is number && data.price > 0 && data.price <= 1000000
+        && (!('compareAtPrice' in data) || (data.compareAtPrice is number && data.compareAtPrice >= 0 && data.compareAtPrice <= 1000000))
+        && data.stock is number && data.stock >= 0 && data.stock <= 100000
+        && isValidImageUrl(data.imageUrl)
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 1500
+        && data.specs is list && data.specs.size() <= 12 && (data.specs.size() == 0 || data.specs[0] is string)
+        && data.variants is list && data.variants.size() <= 10 && (data.variants.size() == 0 || data.variants[0] is string)
+        && data.rating is number && data.rating >= 0 && data.rating <= 5
+        && data.reviewCount is number && data.reviewCount >= 0 && data.reviewCount <= 1000000
+        && data.featured is bool
+        && isValidId(data.sellerUid)
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 80
+        && data.sku is string && data.sku.size() >= 2 && data.sku.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShipping(shipping) {
+      return shipping is map
+        && shipping.keys().hasAll(['fullName', 'phone', 'city', 'address'])
+        && shipping.keys().hasOnly(['fullName', 'phone', 'city', 'address', 'notes'])
+        && shipping.fullName is string && shipping.fullName.size() >= 3 && shipping.fullName.size() <= 100
+        && shipping.phone is string && shipping.phone.size() >= 8 && shipping.phone.size() <= 24
+        && shipping.city is string && shipping.city.size() >= 2 && shipping.city.size() <= 60
+        && shipping.address is string && shipping.address.size() >= 8 && shipping.address.size() <= 250
+        && (!('notes' in shipping) || (shipping.notes is string && shipping.notes.size() <= 300));
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'buyerUid', 'buyerEmail', 'items', 'subtotal',
+          'discount', 'promoCode', 'shippingFee', 'total', 'paymentMethod',
+          'shipping', 'status', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderNumber', 'buyerUid', 'buyerEmail', 'items', 'subtotal',
+          'discount', 'promoCode', 'shippingFee', 'total', 'paymentMethod',
+          'cardLast4', 'shipping', 'status', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 24 && data.orderNumber.matches('^[A-Z0-9\\-]+$')
+        && isValidId(data.buyerUid)
+        && data.buyerEmail is string && data.buyerEmail.size() <= 180
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 30 && data.items[0] is map
+        && data.subtotal is number && data.subtotal > 0 && data.subtotal <= 5000000
+        && data.discount is number && data.discount >= 0 && data.discount <= data.subtotal
+        && data.promoCode is string && data.promoCode.size() <= 32
+        && data.shippingFee is number && data.shippingFee >= 0 && data.shippingFee <= 500
+        && data.total is number && data.total >= 0 && data.total <= 5000500
+        && data.paymentMethod in ['card', 'cod']
+        && (!('cardLast4' in data) || (data.cardLast4 is string && data.cardLast4.size() <= 4))
+        && isValidShipping(data.shipping)
+        && data.status is string && isValidOrderStatus(data.status)
+        && data.createdAtMs is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNote(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'title', 'body', 'checklist', 'category',
+          'pinned', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'title', 'body', 'checklist', 'category',
+          'pinned', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.body is string && data.body.size() <= 2000
+        && data.checklist is list && data.checklist.size() <= 40 && (data.checklist.size() == 0 || data.checklist[0] is map)
+        && data.category is string && isValidNoteCategory(data.category)
+        && data.pinned is bool
+        && data.updatedAtMs is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Products: publicly readable catalog; verified sellers manage their own listings, admins manage all
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+
+      allow create: if isVerified()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().sellerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().sellerUid == existing().sellerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'brand', 'category', 'price', 'compareAtPrice', 'stock',
+            'imageUrl', 'description', 'specs', 'variants', 'featured', 'sku', 'updatedAt'
+          ])) ||
+          (existing().sellerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'brand', 'category', 'price', 'compareAtPrice', 'stock',
+            'imageUrl', 'description', 'specs', 'variants', 'sku', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isVerified()
+        && isValidId(productId)
+        && (existing().sellerUid == request.auth.uid || isAdmin());
+    }
+
+    // Orders: PII strictly isolated to buyerUid or admin
+    match /orders/{orderId} {
+      allow get: if isVerified()
+        && isValidId(orderId)
+        && (existing().buyerUid == request.auth.uid || isAdmin());
+
+      allow list: if isVerified()
+        && (resource.data.buyerUid == request.auth.uid || isAdmin());
+
+      allow create: if isVerified()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().buyerUid == request.auth.uid
+        && incoming().buyerEmail == request.auth.token.email
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().buyerUid == existing().buyerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (
+            existing().buyerUid == request.auth.uid
+            && existing().status == 'pending'
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // Private store & shopping notes (owner only)
+    match /notes/{noteId} {
+      allow get: if isVerified()
+        && isValidId(noteId)
+        && existing().ownerUid == request.auth.uid;
+
+      allow list: if isVerified()
+        && resource.data.ownerUid == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(noteId)
+        && isValidNote(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(noteId)
+        && isValidNote(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'body', 'checklist', 'category', 'pinned', 'updatedAtMs', 'updatedAt'
+        ]);
+
+      allow delete: if isVerified()
+        && isValidId(noteId)
+        && existing().ownerUid == request.auth.uid;
+    }
+  }
+}
